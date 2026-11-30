@@ -5,4 +5,3 @@ def test_text_box(driver):
     text_box = driver.find_element(By.NAME, "my-text")
     text_box.send_keys("Hello Selenium!")
     assert text_box.get_attribute("value") == "Hello Selenium!"
-    assert False, "Intentional failure to test JUnit report publishing"
