@@ -1,9 +1,7 @@
-
 pipeline {
     agent any
 
     stages {
-
         stage('Checkout') {
             steps {
                 checkout scm
@@ -27,14 +25,27 @@ pipeline {
                 dir('selenium-project') {
                     sh '''
                         . selenium-env/bin/activate
-
-                        # Create reports directory
                         mkdir -p reports
-
-                        # Execute pytest
                         pytest -v --junitxml=reports/results.xml test-suite/
                     '''
                 }
+            }
+        }
+
+        stage('Email Notification') {
+            when {
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            steps {
+                emailext(
+                    to: 'aminummara@gmail.com',
+                    subject: "Jenkins: ${env.JOB_NAME} #${env.BUILD_NUMBER} - ${currentBuild.currentResult}",
+                    body: """Job: ${env.JOB_NAME}
+Build Number: ${env.BUILD_NUMBER}
+Build Status: ${currentBuild.currentResult}
+Build URL: ${env.BUILD_URL}
+"""
+                )
             }
         }
     }
@@ -44,6 +55,20 @@ pipeline {
             dir('selenium-project') {
                 junit allowEmptyResults: true,
                       testResults: 'reports/results.xml'
+            }
+
+            script {
+                if (currentBuild.currentResult != 'SUCCESS') {
+                    emailext(
+                        to: 'aminummara@gmail.com',
+                        subject: "Jenkins: ${env.JOB_NAME} #${env.BUILD_NUMBER} - ${currentBuild.currentResult}",
+                        body: """Job: ${env.JOB_NAME}
+Build Number: ${env.BUILD_NUMBER}
+Build Status: ${currentBuild.currentResult}
+Build URL: ${env.BUILD_URL}
+"""
+                    )
+                }
             }
         }
     }
