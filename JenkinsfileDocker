@@ -1,6 +1,9 @@
-
 pipeline {
     agent any
+
+    options {
+        disableConcurrentBuilds()
+    }
 
     environment {
         IMAGE_NAME = "selenium-test"
@@ -8,7 +11,6 @@ pipeline {
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 checkout scm
@@ -27,9 +29,30 @@ pipeline {
             steps {
                 dir('Selenium-project-docker') {
                     sh '''
-                        docker run --name ${CONTAINER_NAME} ${IMAGE_NAME}
+                        mkdir -p reports
+                        rm -f reports/results.xml
+                        docker run --name "${CONTAINER_NAME}" \
+                            --mount "type=bind,source=$(pwd)/reports,target=/app/reports" \
+                            "${IMAGE_NAME}"
                     '''
                 }
+            }
+        }
+
+        stage('Email Notification') {
+            when {
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            steps {
+                emailext(
+                    to: 'aminummara@gmail.com',
+                    subject: "Jenkins: ${env.JOB_NAME} #${env.BUILD_NUMBER} - ${currentBuild.currentResult}",
+                    body: """Job: ${env.JOB_NAME}
+Build Number: ${env.BUILD_NUMBER}
+Build Status: ${currentBuild.currentResult}
+Build URL: ${env.BUILD_URL}
+"""
+                )
             }
         }
     }
@@ -37,10 +60,27 @@ pipeline {
     post {
         always {
             dir('Selenium-project-docker') {
+                junit allowEmptyResults: true,
+                      testResults: 'reports/results.xml'
+
                 sh '''
-                    docker rm -f ${CONTAINER_NAME} || true
-                    docker rmi ${IMAGE_NAME} || true
+                    docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
+                    docker rmi "${IMAGE_NAME}" >/dev/null 2>&1 || true
                 '''
+            }
+
+            script {
+                if (currentBuild.currentResult != 'SUCCESS') {
+                    emailext(
+                        to: 'aminummara@gmail.com',
+                        subject: "Jenkins: ${env.JOB_NAME} #${env.BUILD_NUMBER} - ${currentBuild.currentResult}",
+                        body: """Job: ${env.JOB_NAME}
+Build Number: ${env.BUILD_NUMBER}
+Build Status: ${currentBuild.currentResult}
+Build URL: ${env.BUILD_URL}
+"""
+                    )
+                }
             }
         }
     }
